@@ -1,0 +1,101 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ficha Operativa SGI · {{ equipo.codigo_interno }} — Vila's Motor</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    html { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif; background: #F5F5F7; color: #1D1D1F; }
+    .apple-card { background: #FFFFFF; border: 1px solid rgba(0,0,0,0.06); border-radius: 20px; box-shadow: 0 4px 24px rgba(0,0,0,0.04); }
+  </style>
+</head>
+<body class="min-h-screen p-4 sm:p-8">
+  <div class="max-w-3xl mx-auto space-y-5">
+    <!-- Encabezado Corporativo -->
+    <div class="apple-card p-5 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-28 h-11 rounded-xl overflow-hidden bg-[#FF0000] border border-red-200 p-1 flex items-center justify-center">
+          <img src="{% static 'flota/img/logo_vilas_motor.webp' %}" alt="Vila's Motor" class="h-full object-contain" />
+        </div>
+        <div>
+          <p class="text-[10px] font-bold uppercase tracking-widest text-[#6E6E73]">Hoja de Vida y Verificación SGI (ISO 9001 / 45001)</p>
+          <h1 class="text-lg font-extrabold tracking-tight">{{ equipo.codigo_interno }} · {{ equipo.marca }} {{ equipo.modelo }}</h1>
+        </div>
+      </div>
+      {% if request.user.is_authenticated %}
+        <a href="{% url 'flota:arriendos' %}" class="px-4 py-1.5 rounded-full bg-[#F5F5F7] hover:bg-red-50 text-xs font-bold text-[#1D1D1F]">← Volver al Sistema</a>
+      {% endif %}
+    </div>
+
+    <!-- Banner Estado Operativo Prevención de Riesgos + QR -->
+    <div class="apple-card p-6 grid grid-cols-1 md:grid-cols-3 gap-5 items-center">
+      <div class="md:col-span-2 space-y-2.5">
+        <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-extrabold {% if habilitado_operar %}bg-emerald-100 text-emerald-800{% else %}bg-red-100 text-red-800{% endif %}">
+          {% if habilitado_operar %}✅ HABILITADO PARA OPERAR EN FAENA (SGI OK){% else %}⛔ BLOQUEADO — REQUIERE MANTENCIÓN / REVISIÓN{% endif %}
+        </span>
+        <p class="text-xs text-[#6E6E73]">{{ equipo.categoria }} › {{ equipo.subcategoria }} ({{ equipo.subtipo }})</p>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-2 text-xs">
+          <div class="p-3 rounded-2xl bg-[#F5F5F7]"><span class="block text-[10px] text-[#6E6E73] font-bold">HORÓMETRO TOTAL</span><strong class="text-sm">{{ equipo.horometro_total }} h</strong></div>
+          <div class="p-3 rounded-2xl bg-[#F5F5F7]"><span class="block text-[10px] text-[#6E6E73] font-bold">CICLO PAUTA</span><strong class="text-sm">{{ equipo.horas_ciclo }} / {{ equipo.pauta_horas }} h ({{ equipo.pct_pauta }}%)</strong></div>
+          <div class="p-3 rounded-2xl bg-[#F5F5F7]"><span class="block text-[10px] text-[#6E6E73] font-bold">SEMÁFORO SGI</span><strong class="text-sm">{{ semaforo.emoji }} {{ semaforo.label }}</strong></div>
+        </div>
+        <p class="text-xs text-[#424245] pt-1">
+          <strong>Ubicación:</strong> {{ equipo.faena }} ({{ equipo.sucursal }}) ·
+          <strong>Mandante:</strong> {% if equipo.arrendado and equipo.cliente %}{{ equipo.cliente.razon_social }}{% else %}Bodega / Pañol{% endif %}
+        </p>
+      </div>
+      <div class="flex flex-col items-center justify-center p-3 rounded-2xl bg-[#FAFAFC] border border-black/[0.06]">
+        <img
+          src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data={{ qr_url|urlencode }}"
+          alt="QR Ficha SGI {{ equipo.codigo_interno }}"
+          class="w-32 h-32 rounded-xl"
+        />
+        <span class="mt-2 text-[10px] font-bold text-[#6E6E73] text-center">Escanear en cabina para validar estado SGI</span>
+      </div>
+    </div>
+
+    <!-- Historial de Horómetros e Intervenciones -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+      <div class="apple-card p-5 space-y-3">
+        <h2 class="text-sm font-bold">Historial Reciente de Horómetros (RF-02)</h2>
+        <div class="space-y-2">
+          {% for h in historial_horometro %}
+            <div class="p-2.5 rounded-xl bg-[#FAFAFC] border border-black/[0.05] text-xs flex justify-between items-center">
+              <div>
+                <strong>{{ h.lectura_anterior }} h → {{ h.lectura_nueva }} h</strong>
+                <span class="block text-[10px] text-[#6E6E73]">{{ h.rol_usuario }}</span>
+              </div>
+              <span class="text-[11px] font-semibold text-[#6E6E73]">{{ h.registrado_en|date:"d/m/Y H:i" }}</span>
+            </div>
+          {% empty %}
+            <p class="text-xs text-[#6E6E73]">Sin lecturas registradas posteriores a la carga inicial.</p>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="apple-card p-5 space-y-3">
+        <h2 class="text-sm font-bold">Órdenes de Trabajo Cerradas ({{ equipo.eventos_mantencion }} eventos)</h2>
+        <div class="space-y-2">
+          {% for ot in ordenes_trabajo %}
+            <div class="p-2.5 rounded-xl bg-[#FAFAFC] border border-black/[0.05] text-xs">
+              <div class="flex justify-between font-bold">
+                <span class="text-[#B91C1C]">OT #{{ ot.pk }} · {{ ot.tipo }}</span>
+                <span>{{ ot.horometro_cierre }} h</span>
+              </div>
+              <p class="text-[11px] text-[#6E6E73] mt-0.5">
+                Mecánico: {{ ot.mecanico_responsable }}
+                {% if ot.repuesto_utilizado %} · {{ ot.cantidad_repuesto }}x {{ ot.repuesto_utilizado.sku }}{% endif %}
+                · {{ ot.cerrada_en|date:"d/m/Y" }}
+              </p>
+            </div>
+          {% empty %}
+            <p class="text-xs text-[#6E6E73]">Sin órdenes de trabajo registradas en el historial reciente.</p>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

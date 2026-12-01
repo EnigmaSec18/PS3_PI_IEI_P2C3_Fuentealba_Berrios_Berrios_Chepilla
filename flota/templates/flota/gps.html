@@ -1,0 +1,83 @@
+{% extends "flota/base.html" %}
+{% block title %}Mapa GPS en Terreno — Vilas Motors SGI{% endblock %}
+{% block page_title %}Mapa GPS en Terreno{% endblock %}
+{% block page_subtitle %}Posicionamiento satelital y vial en Tarapacá y Arica conectado a /api/gps/{% endblock %}
+
+{% block content %}
+  <div class="apple-card p-5 space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div><h2 class="text-base font-bold">Equipos Arrendados en Faena</h2><p class="text-xs text-[#6E6E73]">Haz clic en cualquier pin para ver ID, cliente, horómetro y estado.</p></div>
+      <div class="flex items-center gap-2">
+        <select id="gps-state" onchange="loadPins()" class="rounded-full border border-black/10 bg-[#F5F5F7] px-3 py-1.5 text-xs font-semibold">
+          <option value="ALL">Todos los estados</option>
+          <option value="normal">🟢 Al Día</option>
+          <option value="alerta">🟡 Alerta ≥80%</option>
+          <option value="critico">🔴 Crítico</option>
+        </select>
+        <button type="button" id="btn-layer" onclick="toggleLayer()" class="px-4 py-1.5 rounded-full bg-[#DC2626] text-white text-xs font-bold">Vista Satelital</button>
+      </div>
+    </div>
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div class="lg:col-span-2 rounded-2xl overflow-hidden border border-black/[0.08]"><div id="map" style="height:520px;width:100%;"></div></div>
+      <div class="rounded-2xl border border-black/[0.08] bg-[#FAFAFC] flex flex-col overflow-hidden" style="max-height:520px;">
+        <div class="px-4 py-3 bg-white border-b border-black/[0.06] flex justify-between items-center">
+          <span class="text-xs font-bold">Flota en Terreno</span>
+          <span id="gps-cnt" class="px-2.5 py-0.5 rounded-full bg-red-50 text-[#B91C1C] text-[11px] font-bold">0 pines</span>
+        </div>
+        <div id="gps-list" class="flex-1 overflow-y-auto p-2.5 space-y-2"></div>
+      </div>
+    </div>
+  </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  const map = L.map('map').setView([-20.20, -69.65], 7);
+  const street = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { attribution:'Esri ArcGIS', maxZoom:18 }).addTo(map);
+  const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution:'Esri Imagery', maxZoom:18 });
+  const group = L.layerGroup().addTo(map);
+  let isSat = false, mIndex = {};
+  // Escapa texto de la BD (p. ej. razón social ingresada por usuarios) antes de insertarlo como HTML
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+
+  function toggleLayer() {
+    isSat = !isSat;
+    if (isSat) { map.removeLayer(street); sat.addTo(map); document.getElementById('btn-layer').textContent = 'Vista Vial'; }
+    else { map.removeLayer(sat); street.addTo(map); document.getElementById('btn-layer').textContent = 'Vista Satelital'; }
+  }
+  async function loadPins() {
+    const st = document.getElementById('gps-state').value;
+    let data;
+    try {
+      const res = await fetch("{% url 'flota:api_gps' %}?estado=" + encodeURIComponent(st));
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      data = await res.json();
+    } catch (err) {
+      document.getElementById('gps-cnt').textContent = 'Error al cargar';
+      console.error('No se pudo cargar /api/gps/', err);
+      return;
+    }
+    group.clearLayers(); mIndex = {};
+    document.getElementById('gps-cnt').textContent = `${data.count} pines`;
+    const listEl = document.getElementById('gps-list');
+    listEl.innerHTML = '';
+    data.pins.forEach(p => {
+      const col = p.semaforo.code === 'critico' ? '#DC2626' : (p.semaforo.code === 'alerta' ? '#F59E0B' : '#10B981');
+      const m = L.circleMarker([p.lat, p.lng], { radius:7, color:'#ffffff', weight:2, fillColor:col, fillOpacity:0.95 })
+        .bindPopup(`<strong>${esc(p.id)} · ${esc(p.marca)} ${esc(p.modelo)}</strong><br>📍 ${esc(p.faena)}<br>Cliente: ${esc(p.cliente)}<br>Horómetro: ${esc(p.horometro_total)} h (${esc(p.horas_mes_efectivas)} h/mes)<br>Estado: ${esc(p.semaforo.emoji)} ${esc(p.semaforo.label)}`);
+      m.addTo(group); mIndex[p.id] = m;
+    });
+    listEl.innerHTML = data.pins.slice(0, 80).map(p => `
+      <button type="button" data-pin="${esc(p.id)}" class="w-full text-left p-2.5 rounded-xl bg-white border border-black/[0.06] hover:border-[#DC2626] transition">
+        <div class="flex justify-between text-xs font-bold"><span>${esc(p.id)} · ${esc(p.marca)}</span><span>${esc(p.semaforo.emoji)}</span></div>
+        <p class="text-[11px] text-[#6E6E73] truncate">${esc(p.cliente)} · ${esc(p.faena)}</p>
+      </button>`).join('');
+  }
+  document.getElementById('gps-list').addEventListener('click', ev => {
+    const b = ev.target.closest('[data-pin]');
+    if (b) focusPin(b.dataset.pin);
+  });
+  function focusPin(id) { if (mIndex[id]) { map.setView(mIndex[id].getLatLng(), 12); mIndex[id].openPopup(); } }
+  loadPins();
+</script>
+{% endblock %}

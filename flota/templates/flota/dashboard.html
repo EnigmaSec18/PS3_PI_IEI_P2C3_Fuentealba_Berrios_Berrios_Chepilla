@@ -1,0 +1,422 @@
+{% extends "flota/base.html" %}
+{% block title %}Dashboard Principal — Vilas Motors SGI{% endblock %}
+
+{% block content %}
+  <!-- A. 4 TARJETAS KPI SEMÁFORO -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+    <div id="card-ALL" class="apple-card p-5 flex items-center justify-between cursor-pointer transition-all ring-2 ring-black/15" onclick="setQuickState('ALL')">
+      <div>
+        <p class="text-[11px] font-bold uppercase tracking-wider text-[#6E6E73]">Flota Activa Filtrada</p>
+        <p id="kpi-total" class="text-3xl font-extrabold text-[#1D1D1F] mt-1 tabular">0</p>
+        <p id="kpi-sub" class="text-xs text-[#6E6E73] mt-0.5">Cargando flota...</p>
+      </div>
+      <div class="w-12 h-12 rounded-2xl bg-red-50 text-[#DC2626] flex items-center justify-center text-xl">🚜</div>
+    </div>
+
+    <div id="card-normal" class="apple-card p-5 flex items-center justify-between cursor-pointer hover:border-emerald-300 transition-all" onclick="setQuickState('normal')">
+      <div>
+        <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">🟢 Al Día (Normal)</p>
+        <p id="kpi-normal" class="text-3xl font-extrabold text-[#10B981] mt-1 tabular">0</p>
+        <p class="text-xs text-[#6E6E73] mt-0.5">&lt; 80% pauta y ≤ 170 h/mes</p>
+      </div>
+      <span id="kpi-normal-pct" class="px-2.5 py-1 rounded-xl bg-emerald-50 text-emerald-700 text-sm font-extrabold tabular">0%</span>
+    </div>
+
+    <div id="card-alerta" class="apple-card p-5 flex items-center justify-between cursor-pointer hover:border-amber-300 transition-all" onclick="setQuickState('alerta')">
+      <div>
+        <p class="text-[11px] font-bold uppercase tracking-wider text-amber-700">🟡 Alerta Preventiva (≥80%)</p>
+        <p id="kpi-alerta" class="text-3xl font-extrabold text-[#F59E0B] mt-1 tabular">0</p>
+        <p class="text-xs text-[#6E6E73] mt-0.5">Programar kits e insumos</p>
+      </div>
+      <span id="kpi-alerta-pct" class="px-2.5 py-1 rounded-xl bg-amber-50 text-amber-700 text-sm font-extrabold tabular">0%</span>
+    </div>
+
+    <div id="card-critico" class="apple-card p-5 flex items-center justify-between cursor-pointer hover:border-red-300 transition-all" onclick="setQuickState('critico')">
+      <div>
+        <p class="text-[11px] font-bold uppercase tracking-wider text-red-700">🔴 Crítico (Vencido / &gt;170h)</p>
+        <p id="kpi-critico" class="text-3xl font-extrabold text-[#EF4444] mt-1 tabular">0</p>
+        <p class="text-xs text-[#6E6E73] mt-0.5">Pauta 100% o exceso arriendo</p>
+      </div>
+      <span id="kpi-critico-pct" class="px-2.5 py-1 rounded-xl bg-red-50 text-red-700 text-sm font-extrabold tabular">0%</span>
+    </div>
+  </div>
+
+  <!-- B. FILTROS JERÁRQUICOS DE 3 NIVELES -->
+  <div class="apple-card p-5 space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h2 class="text-sm font-bold text-[#1D1D1F]">Filtros Jerárquicos Encadenados (3 Niveles)</h2>
+        <p class="text-xs text-[#6E6E73]">Consultan en vivo el endpoint Django <code>/api/flota/</code> sobre la flota activa.</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" onclick="exportFilteredExcel()" class="px-4 py-1.5 rounded-full text-xs font-bold bg-[#DC2626] hover:bg-[#B91C1C] text-white shadow-sm transition">
+          Exportar Excel (.xlsx)
+        </button>
+        <button type="button" onclick="resetFilters()" class="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#F5F5F7] hover:bg-red-50 hover:text-[#B91C1C] transition">
+          Restablecer Filtros
+        </button>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div>
+        <label class="block text-[10px] font-bold uppercase text-[#6E6E73] mb-1">Nivel 1 · Sede</label>
+        <select id="f-sede" onchange="loadDashboard()" class="w-full rounded-xl border border-black/10 bg-[#F5F5F7] px-3 py-2 text-xs font-medium focus:bg-white focus:border-[#DC2626] focus:outline-none">
+          <option value="ALL">Todas las Sucursales</option>
+          {% for s in sucursales %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="block text-[10px] font-bold uppercase text-[#6E6E73] mb-1">Nivel 2 · Categoría</label>
+        <select id="f-cat" onchange="syncSubcats(); loadDashboard();" class="w-full rounded-xl border border-black/10 bg-[#F5F5F7] px-3 py-2 text-xs font-medium focus:bg-white focus:border-[#DC2626] focus:outline-none">
+          <option value="ALL">Todas las Categorías</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-[10px] font-bold uppercase text-[#6E6E73] mb-1">Nivel 2 · Subcategoría</label>
+        <select id="f-subcat" onchange="syncSubtypes(); loadDashboard();" class="w-full rounded-xl border border-black/10 bg-[#F5F5F7] px-3 py-2 text-xs font-medium focus:bg-white focus:border-[#DC2626] focus:outline-none">
+          <option value="ALL">Todas las Subcategorías</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-[10px] font-bold uppercase text-[#6E6E73] mb-1">Nivel 2 · Subtipo</label>
+        <select id="f-subtipo" onchange="loadDashboard()" class="w-full rounded-xl border border-black/10 bg-[#F5F5F7] px-3 py-2 text-xs font-medium focus:bg-white focus:border-[#DC2626] focus:outline-none">
+          <option value="ALL">Todos los Subtipos</option>
+        </select>
+      </div>
+
+      <div>
+        <label class="block text-[10px] font-bold uppercase text-[#6E6E73] mb-1">Nivel 3 · Modelo</label>
+        <select id="f-modelo" onchange="loadDashboard()" class="w-full rounded-xl border border-black/10 bg-[#F5F5F7] px-3 py-2 text-xs font-medium focus:bg-white focus:border-[#DC2626] focus:outline-none">
+          <option value="ALL">Todos los Modelos</option>
+          {% for m in models_list %}<option value="{{ m }}">{{ m }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="block text-[10px] font-bold uppercase text-[#6E6E73] mb-1">Nivel 3 · Cuadrilla</label>
+        <select id="f-cuadrilla" onchange="loadDashboard()" class="w-full rounded-xl border border-black/10 bg-[#F5F5F7] px-3 py-2 text-xs font-medium focus:bg-white focus:border-[#DC2626] focus:outline-none">
+          <option value="ALL">Todas las Cuadrillas</option>
+          {% for c in cuadrillas %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="block text-[10px] font-bold uppercase text-[#6E6E73] mb-1">Nivel 3 · Turno</label>
+        <select id="f-turno" onchange="loadDashboard()" class="w-full rounded-xl border border-black/10 bg-[#F5F5F7] px-3 py-2 text-xs font-medium focus:bg-white focus:border-[#DC2626] focus:outline-none">
+          <option value="ALL">Todos los Turnos</option>
+          {% for v, lbl in turnos %}<option value="{{ v }}">{{ lbl }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="block text-[10px] font-bold uppercase text-[#6E6E73] mb-1">Nivel 3 · Horas Acumuladas</label>
+        <select id="f-rango" onchange="loadDashboard()" class="w-full rounded-xl border border-black/10 bg-[#F5F5F7] px-3 py-2 text-xs font-medium focus:bg-white focus:border-[#DC2626] focus:outline-none">
+          <option value="ALL">Cualquier Rango</option>
+          <option value="0-500">0 a 500 h</option>
+          <option value="501-2000">501 a 2.000 h</option>
+          <option value="2001+">Más de 2.000 h</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <!-- C. 6 GRÁFICOS ESTADÍSTICOS -->
+  <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+    <div class="apple-card p-5"><h3 class="text-sm font-bold mb-2">1. Barras: Flota por Subcategoría</h3><div class="chart-box"><canvas id="c-bar"></canvas></div></div>
+    <div class="apple-card p-5"><h3 class="text-sm font-bold mb-2">2. Dona: Distribución del Semáforo</h3><div class="chart-box"><canvas id="c-donut"></canvas></div></div>
+    <div class="apple-card p-5"><h3 class="text-sm font-bold mb-2">3. Lineal: Tendencia ilustrativa vs. Tope 170 h</h3><div class="chart-box"><canvas id="c-line"></canvas></div></div>
+    <div class="apple-card p-5"><h3 class="text-sm font-bold mb-2">4. Polígono de Frecuencias (h/mes)</h3><div class="chart-box"><canvas id="c-poly"></canvas></div></div>
+    <div class="apple-card p-5"><h3 class="text-sm font-bold mb-2">5. Dispersión: Horas vs. Mantenciones</h3><div class="chart-box"><canvas id="c-scatter"></canvas></div></div>
+    <div class="apple-card p-5"><h3 class="text-sm font-bold mb-2">6. Boxplot: Uso Mensual por Categoría</h3><div class="chart-box"><canvas id="c-box" class="w-full h-full"></canvas></div></div>
+  </div>
+
+  <!-- D. TABLA DINÁMICA -->
+  <div class="apple-card p-5 space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h3 class="text-sm font-bold">Tabla Dinámica de Resumen Operativo</h3>
+        <p class="text-xs text-[#6E6E73]">Agrupación instantánea por Cliente, Sucursal o Estado del Semáforo.</p>
+      </div>
+      <div class="inline-flex bg-[#F5F5F7] p-1 rounded-full border border-black/[0.06]">
+        <button type="button" id="pv-cliente" onclick="setPivot('cliente')" class="px-3 py-1 rounded-full text-xs font-bold bg-[#DC2626] text-white">Cliente</button>
+        <button type="button" id="pv-sucursal" onclick="setPivot('sucursal')" class="px-3 py-1 rounded-full text-xs font-semibold text-neutral-600">Sucursal</button>
+        <button type="button" id="pv-estado" onclick="setPivot('estado')" class="px-3 py-1 rounded-full text-xs font-semibold text-neutral-600">Semáforo</button>
+      </div>
+    </div>
+    <div id="pivot-box" class="divide-y divide-black/[0.05] border border-black/[0.06] rounded-2xl overflow-hidden"></div>
+  </div>
+{% endblock %}
+
+{% block extra_js %}
+{{ taxonomy_json|json_script:"taxonomy-data" }}
+<script>
+  const rawTaxonomy = JSON.parse(document.getElementById('taxonomy-data').textContent);
+  const TAXONOMY = typeof rawTaxonomy === 'string' ? JSON.parse(rawTaxonomy) : rawTaxonomy;
+  let quickState = 'ALL';
+  let pivotDim = 'cliente';
+  let baseData = [];
+  let currentData = [];
+  const charts = {};
+  // Escapa texto de la BD antes de insertarlo como HTML (evita XSS por razón social, etc.)
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+
+  function initCats() {
+    const sel = document.getElementById('f-cat');
+    Object.keys(TAXONOMY).forEach(c => {
+      const o = document.createElement('option'); o.value = c; o.textContent = c; sel.appendChild(o);
+    });
+    syncSubcats();
+  }
+  function syncSubcats() {
+    const cat = document.getElementById('f-cat').value;
+    const scSel = document.getElementById('f-subcat');
+    scSel.innerHTML = '<option value="ALL">Todas las Subcategorías</option>';
+    (cat === 'ALL' ? Object.keys(TAXONOMY) : [cat]).forEach(c => {
+      Object.keys(TAXONOMY[c]).forEach(sc => {
+        const o = document.createElement('option'); o.value = sc; o.textContent = sc; scSel.appendChild(o);
+      });
+    });
+    syncSubtypes();
+  }
+  function syncSubtypes() {
+    const cat = document.getElementById('f-cat').value;
+    const sc = document.getElementById('f-subcat').value;
+    const stSel = document.getElementById('f-subtipo');
+    stSel.innerHTML = '<option value="ALL">Todos los Subtipos</option>';
+    const seen = new Set();
+    (cat === 'ALL' ? Object.keys(TAXONOMY) : [cat]).forEach(c => {
+      Object.keys(TAXONOMY[c]).forEach(s => {
+        if (sc === 'ALL' || s === sc) {
+          TAXONOMY[c][s].forEach(st => {
+            if (!seen.has(st)) { seen.add(st); const o = document.createElement('option'); o.value = st; o.textContent = st; stSel.appendChild(o); }
+          });
+        }
+      });
+    });
+  }
+  function updateKpiCardStyles() {
+    const styles = {
+      ALL: 'ring-2 ring-black/20 bg-white',
+      normal: 'ring-2 ring-emerald-500 bg-emerald-50/30',
+      alerta: 'ring-2 ring-amber-500 bg-amber-50/30',
+      critico: 'ring-2 ring-red-500 bg-red-50/30'
+    };
+    ['ALL', 'normal', 'alerta', 'critico'].forEach(st => {
+      const el = document.getElementById('card-' + st);
+      if (!el) return;
+      el.classList.remove('ring-2', 'ring-black/15', 'ring-black/20', 'ring-emerald-500', 'ring-amber-500', 'ring-red-500', 'bg-emerald-50/30', 'bg-amber-50/30', 'bg-red-50/30', 'opacity-65');
+      if (quickState === st) {
+        styles[st].split(' ').forEach(cls => el.classList.add(cls));
+      } else if (quickState !== 'ALL' && st !== 'ALL') {
+        el.classList.add('opacity-65');
+      }
+    });
+  }
+  function setQuickState(s) {
+    quickState = (quickState === s && s !== 'ALL') ? 'ALL' : s;
+    applyQuickFilter();
+  }
+  function applyQuickFilter() {
+    updateKpiCardStyles();
+    currentData = quickState === 'ALL'
+      ? baseData
+      : baseData.filter(x => x.semaforo.code === quickState);
+    renderAll(baseData, currentData);
+  }
+  function resetFilters() {
+    ['f-sede','f-cat','f-modelo','f-cuadrilla','f-turno','f-rango'].forEach(id => document.getElementById(id).value = 'ALL');
+    syncSubcats(); quickState = 'ALL'; loadDashboard();
+  }
+  function setPivot(dim) {
+    pivotDim = dim;
+    ['cliente','sucursal','estado'].forEach(d => {
+      const b = document.getElementById('pv-' + d);
+      b.className = d === dim ? 'px-3 py-1 rounded-full text-xs font-bold bg-[#DC2626] text-white' : 'px-3 py-1 rounded-full text-xs font-semibold text-neutral-600';
+    });
+    renderPivot(currentData);
+  }
+  function buildFilterParams(includeEstado = true) {
+    const obj = {
+      sede: document.getElementById('f-sede').value,
+      cat: document.getElementById('f-cat').value,
+      subcat: document.getElementById('f-subcat').value,
+      subtipo: document.getElementById('f-subtipo').value,
+      modelo: document.getElementById('f-modelo').value,
+      cuadrilla: document.getElementById('f-cuadrilla').value,
+      turno: document.getElementById('f-turno').value,
+      rango: document.getElementById('f-rango').value,
+      estado: includeEstado ? quickState : 'ALL'
+    };
+    return new URLSearchParams(obj);
+  }
+  function exportFilteredExcel() {
+    window.location.href = "{% url 'flota:exportar_excel' %}?" + buildFilterParams(true).toString();
+  }
+  async function loadDashboard() {
+    // Se consulta siempre estado=ALL para mantener los 4 KPIs superiores íntegros
+    const params = buildFilterParams(false);
+    let data;
+    try {
+      const res = await fetch("{% url 'flota:api_flota' %}?" + params.toString());
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      data = await res.json();
+    } catch (err) {
+      document.getElementById('kpi-sub').textContent = 'Error al cargar la flota';
+      console.error('No se pudo cargar /api/flota/', err);
+      return;
+    }
+    baseData = data.results || [];
+    applyQuickFilter();
+  }
+  function mkChart(key, id, cfg) {
+    if (charts[key]) charts[key].destroy();
+    charts[key] = new Chart(document.getElementById(id), cfg);
+  }
+  function renderAll(kpiList, list) {
+    // 0. KPIs superiores siempre calculados sobre la flota completa de los filtros jerárquicos (kpiList)
+    const total = kpiList.length;
+    const n = kpiList.filter(x => x.semaforo.code === 'normal').length;
+    const a = kpiList.filter(x => x.semaforo.code === 'alerta').length;
+    const c = kpiList.filter(x => x.semaforo.code === 'critico').length;
+    const arr = kpiList.filter(x => x.arrendado).length;
+    const pct = v => total ? Math.round((v / total) * 100) + '%' : '0%';
+    document.getElementById('kpi-total').textContent = total;
+    document.getElementById('kpi-sub').textContent = `${arr} arrendados · ${total - arr} en bodega`;
+    document.getElementById('kpi-normal').textContent = n; document.getElementById('kpi-normal-pct').textContent = pct(n);
+    document.getElementById('kpi-alerta').textContent = a; document.getElementById('kpi-alerta-pct').textContent = pct(a);
+    document.getElementById('kpi-critico').textContent = c; document.getElementById('kpi-critico-pct').textContent = pct(c);
+
+    // 1. Bar (sobre list filtrada por semáforo)
+    const grp = {};
+    list.forEach(e => {
+      const k = e.subcategoria.length > 16 ? e.subcategoria.slice(0,15)+'…' : e.subcategoria;
+      if (!grp[k]) grp[k] = { normal:0, alerta:0, critico:0 };
+      grp[k][e.semaforo.code]++;
+    });
+    const bl = Object.keys(grp);
+    mkChart('bar', 'c-bar', {
+      type: 'bar',
+      data: { labels: bl, datasets: [
+        { label:'Al Día', data: bl.map(k => grp[k].normal), backgroundColor:'#10B981', borderRadius:4 },
+        { label:'Alerta', data: bl.map(k => grp[k].alerta), backgroundColor:'#F59E0B', borderRadius:4 },
+        { label:'Crítico', data: bl.map(k => grp[k].critico), backgroundColor:'#EF4444', borderRadius:4 }
+      ]},
+      options: { responsive:true, maintainAspectRatio:false, scales:{ x:{ stacked:true, ticks:{font:{size:9}} }, y:{ stacked:true, beginAtZero:true } }, plugins:{ legend:{ position:'bottom', labels:{boxWidth:10,font:{size:10}} } } }
+    });
+
+    // 2. Donut (conserva la proporción real de la flota y atenúa los segmentos no seleccionados)
+    const donutColors = [
+      (quickState === 'ALL' || quickState === 'normal') ? '#10B981' : 'rgba(16, 185, 129, 0.2)',
+      (quickState === 'ALL' || quickState === 'alerta') ? '#F59E0B' : 'rgba(245, 158, 11, 0.2)',
+      (quickState === 'ALL' || quickState === 'critico') ? '#EF4444' : 'rgba(239, 68, 68, 0.2)'
+    ];
+    mkChart('donut', 'c-donut', {
+      type: 'doughnut',
+      data: { labels:['Al Día','Alerta ≥80%','Crítico'], datasets:[{ data:[n,a,c], backgroundColor:donutColors, borderWidth:2, borderColor:'#fff' }] },
+      options: { responsive:true, maintainAspectRatio:false, cutout:'64%', plugins:{ legend:{ position:'bottom', labels:{boxWidth:10,font:{size:10}} } } }
+    });
+
+    // 3. Line
+    const rented = list.filter(x => x.arrendado);
+    const avg = rented.length ? Math.round(rented.reduce((s,x)=>s+x.horas_mes_efectivas,0)/rented.length) : 0;
+    const months = ['Jun','Jul','Ago','Sep','Oct','Nov'];
+    mkChart('line', 'c-line', {
+      type:'line',
+      data:{ labels:months, datasets:[
+        { label:'Prom. h/mes', data:[0.78,0.83,0.88,0.92,0.96,1].map(f=>Math.round(avg*f)), borderColor:'#DC2626', backgroundColor:'rgba(220,38,38,0.1)', fill:true, tension:0.32 },
+        { label:'Tope 170h', data:months.map(()=>170), borderColor:'#1D1D1F', borderDash:[5,5], pointRadius:0 }
+      ]},
+      options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{ position:'bottom', labels:{boxWidth:10,font:{size:10}} } }, scales:{ y:{ beginAtZero:true, suggestedMax:200 } } }
+    });
+
+    // 4. Frequency Polygon
+    const bins = [0,0,0,0,0];
+    list.forEach(e => { const h = e.horas_mes_efectivas; bins[h<=50?0:h<=100?1:h<=150?2:h<=170?3:4]++; });
+    mkChart('poly', 'c-poly', {
+      type:'line',
+      data:{ labels:['0–50h','51–100h','101–150h','151–170h','>170h'], datasets:[{ label:'Equipos', data:bins, borderColor:'#B91C1C', backgroundColor:'rgba(185,28,28,0.14)', fill:true, tension:0, pointRadius:4 }] },
+      options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{ position:'bottom', labels:{boxWidth:10,font:{size:10}} } }, scales:{ y:{ beginAtZero:true } } }
+    });
+
+    // 5. Scatter (muestra hasta 120 puntos para fluidez)
+    const sample = list.slice(0, 120);
+    const pts = { normal:[], alerta:[], critico:[] };
+    sample.forEach(e => pts[e.semaforo.code].push({ x:e.horometro_total, y:e.eventos_mantencion }));
+    mkChart('scatter', 'c-scatter', {
+      type:'scatter',
+      data:{ datasets:[
+        { label:'Al Día', data:pts.normal, backgroundColor:'#10B981', pointRadius:4 },
+        { label:'Alerta', data:pts.alerta, backgroundColor:'#F59E0B', pointRadius:4 },
+        { label:'Crítico', data:pts.critico, backgroundColor:'#EF4444', pointRadius:5 }
+      ]},
+      options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{ position:'bottom', labels:{boxWidth:10,font:{size:10}} } }, scales:{ x:{ title:{display:true,text:'Horómetro (h)',font:{size:10}} }, y:{ beginAtZero:true, title:{display:true,text:'Eventos',font:{size:10}} } } }
+    });
+
+    drawBoxplot(list);
+    renderPivot(list);
+  }
+
+  function drawBoxplot(list) {
+    const cv = document.getElementById('c-box');
+    const r = cv.parentElement.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const W = Math.max(250, Math.floor(r.width)), H = Math.max(220, Math.floor(r.height));
+    cv.width = W * dpr; cv.height = H * dpr;
+    const ctx = cv.getContext('2d'); ctx.scale(dpr, dpr); ctx.clearRect(0,0,W,H);
+    const cats = [
+      { f:'Maquinaria de Manipulación y Elevación', s:'Manipul.', c:'#DC2626' },
+      { f:'Generación de Energía y Apoyo Operativo', s:'Energía', c:'#B91C1C' },
+      { f:'Movimiento de Tierra y Construcción', s:'Mov.Tierra', c:'#7F1D1D' },
+      { f:'Transporte, Camiones y Ramplas', s:'Transporte', c:'#4B5563' }
+    ];
+    const pL=34, pR=10, pT=16, pB=28, pW=W-pL-pR, pH=H-pT-pB, maxV=220;
+    const yOf = v => pT + pH - (Math.min(v, maxV)/maxV)*pH;
+    ctx.font = '10px -apple-system, sans-serif'; ctx.strokeStyle='#E5E7EB'; ctx.fillStyle='#6E6E73';
+    [0,50,100,150,200].forEach(v => { const y = yOf(v); ctx.beginPath(); ctx.moveTo(pL,y); ctx.lineTo(W-pR,y); ctx.stroke(); ctx.textAlign='right'; ctx.fillText(v+'h',pL-4,y+3); });
+    ctx.save(); ctx.setLineDash([4,4]); ctx.strokeStyle='#DC2626'; ctx.beginPath(); ctx.moveTo(pL,yOf(170)); ctx.lineTo(W-pR,yOf(170)); ctx.stroke(); ctx.restore();
+    const q = (arr, p) => { const pos=(arr.length-1)*p, b=Math.floor(pos); return arr[b+1]!==undefined ? arr[b]+(pos-b)*(arr[b+1]-arr[b]) : arr[b]; };
+    const colW = pW / cats.length;
+    cats.forEach((cat, i) => {
+      const vals = list.filter(e=>e.categoria===cat.f).map(e=>e.horas_mes_efectivas).sort((a,b)=>a-b);
+      const cx = pL + colW*i + colW/2;
+      ctx.fillStyle='#1D1D1F'; ctx.textAlign='center'; ctx.fillText(cat.s, cx, H-10);
+      if (!vals.length) return;
+      const mn=vals[0], mx=vals[vals.length-1], q1=q(vals,0.25), md=q(vals,0.5), q3=q(vals,0.75), bw=Math.min(28,colW*0.45);
+      ctx.strokeStyle=cat.c; ctx.lineWidth=1.6;
+      ctx.beginPath(); ctx.moveTo(cx,yOf(mn)); ctx.lineTo(cx,yOf(mx)); ctx.stroke();
+      ctx.fillStyle=cat.c+'28'; ctx.fillRect(cx-bw/2, yOf(q3), bw, Math.max(4, yOf(q1)-yOf(q3)));
+      ctx.strokeRect(cx-bw/2, yOf(q3), bw, Math.max(4, yOf(q1)-yOf(q3)));
+      ctx.strokeStyle='#1D1D1F'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(cx-bw/2,yOf(md)); ctx.lineTo(cx+bw/2,yOf(md)); ctx.stroke();
+    });
+  }
+
+  function renderPivot(list) {
+    const box = document.getElementById('pivot-box');
+    const grp = {};
+    list.forEach(e => {
+      const k = pivotDim === 'cliente' ? e.cliente : (pivotDim === 'sucursal' ? e.sucursal : `${e.semaforo.emoji} ${e.semaforo.label}`);
+      if (!grp[k]) grp[k] = { total:0, normal:0, alerta:0, critico:0, h:0 };
+      grp[k].total++; grp[k][e.semaforo.code]++; grp[k].h += e.horas_mes_efectivas;
+    });
+    const keys = Object.keys(grp).sort((a,b)=>grp[b].total-grp[a].total);
+    let html = `<div class="hidden sm:grid grid-cols-12 gap-2 px-4 py-2.5 bg-[#B91C1C] text-white text-[11px] font-bold uppercase">
+      <div class="col-span-5">Agrupación (${pivotDim})</div><div class="col-span-2 text-center">Equipos</div>
+      <div class="col-span-3 text-center">Semáforo</div><div class="col-span-2 text-right">Prom. h/mes</div></div>`;
+    keys.forEach(k => {
+      const g = grp[k], avg = g.total ? Math.round(g.h/g.total) : 0;
+      html += `<div class="grid grid-cols-1 sm:grid-cols-12 gap-2 px-4 py-3 bg-white hover:bg-[#FAFAFC] items-center text-xs">
+        <div class="sm:col-span-5 font-bold truncate">${esc(k)}</div>
+        <div class="sm:col-span-2 sm:text-center tabular font-semibold">${g.total} eq.</div>
+        <div class="sm:col-span-3 flex sm:justify-center gap-1.5 font-bold tabular">
+          <span class="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700">🟢 ${g.normal}</span>
+          <span class="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700">🟡 ${g.alerta}</span>
+          <span class="px-2 py-0.5 rounded-lg bg-red-50 text-red-700">🔴 ${g.critico}</span>
+        </div>
+        <div class="sm:col-span-2 sm:text-right font-bold tabular">${avg} h/mes</div>
+      </div>`;
+    });
+    box.innerHTML = html;
+  }
+
+  initCats();
+  loadDashboard();
+</script>
+{% endblock %}

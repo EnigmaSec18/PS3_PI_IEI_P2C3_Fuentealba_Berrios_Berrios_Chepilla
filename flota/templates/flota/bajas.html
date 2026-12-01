@@ -1,0 +1,99 @@
+{% extends "flota/base.html" %}
+{% block title %}Bajas de Equipos — Vilas Motors SGI{% endblock %}
+{% block page_title %}Bajas de Equipos y Destino Operativo{% endblock %}
+{% block page_subtitle %}Retiro formal con acción inmediata obligatoria para equipos arrendados en faena{% endblock %}
+
+{% block content %}
+  <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
+    <div class="apple-card p-6">
+      <h2 class="text-base font-bold mb-1">Registrar Baja de Equipo</h2>
+      <p class="text-xs text-[#6E6E73] mb-4">Si el equipo está arrendado, exige elegir reemplazo desde Bodega/Pañol o envío a Taller.</p>
+      <form method="post" action="{% url 'flota:registrar_baja' %}" class="space-y-3.5">
+        {% csrf_token %}
+        <div>
+          <label class="block text-xs font-semibold mb-1">Buscar y Seleccionar Equipo Activo *</label>
+          <input type="text" id="bj-search" oninput="filterBajasSelect()" placeholder="Filtrar por código, marca, modelo o cliente..." class="w-full mb-1.5 rounded-xl border border-black/10 bg-[#F5F5F7] px-3 py-1.5 text-xs focus:bg-white focus:border-[#DC2626] focus:outline-none" />
+          <select id="bj-eq" name="equipo_id" required onchange="checkRented()" class="w-full rounded-xl border border-black/10 px-3 py-2 text-xs">
+            {% for e in equipos_activos %}
+              <option value="{{ e.pk }}" data-rented="{% if e.arrendado %}1{% else %}0{% endif %}">
+                {{ e.codigo_interno }} — {{ e.marca }} {{ e.modelo }} [{% if e.arrendado %}ARRENDADO: {{ e.cliente.razon_social }}{% else %}EN BODEGA{% endif %}]
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div><label class="block text-xs font-semibold mb-1">Fecha de Baja *</label><input type="date" name="fecha_baja" value="{{ today_iso }}" required class="w-full rounded-xl border border-black/10 px-3 py-2 text-xs" /></div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Motivo / Causa *</label>
+            <select name="motivo" required class="w-full rounded-xl border border-black/10 px-3 py-2 text-xs">
+              <option value="Falla crítica de motor / transmisión">Falla crítica de motor / transmisión</option>
+              <option value="Cumplimiento de vida útil">Cumplimiento de vida útil</option>
+              <option value="Daño estructural en faena">Daño estructural en faena</option>
+              <option value="Obsolescencia técnica / norma SGI">Obsolescencia técnica / norma SGI</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="rented-box" class="hidden p-4 rounded-2xl bg-red-50 border border-red-200 space-y-3">
+          <p class="text-xs font-extrabold text-[#B91C1C]">🚨 Acción Inmediata Obligatoria en Faena</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+            <label class="flex items-start gap-2 p-2.5 rounded-xl bg-white border border-red-200 cursor-pointer">
+              <input type="radio" name="accion_faena" value="reemplazo" onchange="toggleSub()" class="accent-[#DC2626] mt-0.5" />
+              <span><strong>Reemplazar desde Bodega</strong><span class="block text-[11px] text-[#6E6E73]">Transfiere contrato a stock libre.</span></span>
+            </label>
+            <label class="flex items-start gap-2 p-2.5 rounded-xl bg-white border border-red-200 cursor-pointer">
+              <input type="radio" name="accion_faena" value="taller" onchange="toggleSub()" class="accent-[#DC2626] mt-0.5" />
+              <span><strong>Enviar a Taller Correctivo</strong><span class="block text-[11px] text-[#6E6E73]">Evaluación de reparación o desarme.</span></span>
+            </label>
+          </div>
+          <div id="sub-box" class="hidden">
+            <label class="block text-xs font-bold text-[#B91C1C] mb-1">Máquina Sustituta Disponible en Bodega *</label>
+            <select name="sustituto_id" class="w-full rounded-xl border border-red-300 bg-white px-3 py-2 text-xs">
+              {% for s in stock_bodega %}<option value="{{ s.pk }}">{{ s.codigo_interno }} · {{ s.marca }} {{ s.modelo }} ({{ s.sucursal }})</option>{% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <button type="submit" {% if not can_decommission %}disabled{% endif %} class="w-full py-2.5 rounded-full bg-[#B91C1C] hover:bg-[#991B1B] disabled:opacity-40 text-white text-xs font-bold">Confirmar Baja y Ejecutar Destino</button>
+      </form>
+    </div>
+
+    <div class="apple-card p-6 space-y-3">
+      <h2 class="text-base font-bold">Bitácora Histórica de Bajas</h2>
+      <div class="space-y-2.5 max-h-[420px] overflow-y-auto">
+        {% for b in historial_bajas %}
+          <div class="p-3.5 rounded-2xl bg-[#FAFAFC] border border-black/[0.06] space-y-1">
+            <div class="flex justify-between text-xs font-bold"><span>{{ b.equipo.codigo_interno }} · {{ b.equipo.marca }} {{ b.equipo.modelo }}</span><span class="text-[#6E6E73]">{{ b.fecha_baja }}</span></div>
+            <p class="text-xs font-semibold text-[#B91C1C]">Motivo: {{ b.motivo }}</p>
+            <p class="text-[11px] text-[#424245]">{{ b.observacion }}</p>
+          </div>
+        {% empty %}<p class="text-xs text-[#6E6E73]">Aún no se han registrado bajas de equipos.</p>{% endfor %}
+      </div>
+    </div>
+  </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  function checkRented() {
+    const opt = document.getElementById('bj-eq').selectedOptions[0];
+    document.getElementById('rented-box').classList.toggle('hidden', !opt || opt.dataset.rented !== '1');
+  }
+  function toggleSub() {
+    const ch = document.querySelector('input[name="accion_faena"]:checked');
+    document.getElementById('sub-box').classList.toggle('hidden', !ch || ch.value !== 'reemplazo');
+  }
+  function filterBajasSelect() {
+    const q = (document.getElementById('bj-search').value || '').toLowerCase();
+    const sel = document.getElementById('bj-eq');
+    let firstMatch = -1;
+    for (let i = 0; i < sel.options.length; i++) {
+      const match = sel.options[i].text.toLowerCase().includes(q);
+      sel.options[i].hidden = !match;
+      if (match && firstMatch === -1) firstMatch = i;
+    }
+    if (firstMatch !== -1) { sel.selectedIndex = firstMatch; checkRented(); }
+  }
+  checkRented();
+</script>
+{% endblock %}

@@ -1,0 +1,414 @@
+{% extends "flota/base.html" %}
+{% block title %}Mantenimiento, OT y Repuestos — Vila's Motor SGI{% endblock %}
+{% block page_title %}Mantenimiento, Órdenes de Trabajo e Inventario de Repuestos{% endblock %}
+{% block page_subtitle %}Horómetros RF-02, 4 tipos de mantenimiento (Preventivo/Correctivo/Adaptativo/Perfectivo) y stock en tiempo real{% endblock %}
+
+{% block content %}
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+    <!-- Columna Izquierda: Horómetros + Telemetría/Masivo + Inventario de Repuestos -->
+    <div class="space-y-5">
+      <div class="apple-card p-6">
+        <h2 class="text-base font-bold mb-1">Actualizar Horómetro (RF-02)</h2>
+        <p class="text-xs text-[#6E6E73] mb-4">Acota de lo general a lo particular para ubicar cualquier equipo sin memorizar códigos.</p>
+        <form method="post" action="{% url 'flota:actualizar_horometro' %}" class="space-y-3">
+          {% csrf_token %}
+
+          <!-- Embudo Jerárquico de 4 Niveles (De más a menos) -->
+          <div class="p-3 rounded-2xl bg-[#F5F5F7] border border-black/[0.06] space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-[#6E6E73]">Filtro Guiado (De más a menos)</span>
+              <div class="flex items-center gap-2">
+                <span id="mant-match-count" class="text-[10px] font-bold text-[#B91C1C]">{{ equipos|length }} eq.</span>
+                <button type="button" onclick="resetCascade('mant')" class="text-[10px] font-semibold text-[#6E6E73] hover:text-[#DC2626] underline">Limpiar</button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-1.5">
+              <select id="mant-f-sede" onchange="applyCascadeFilter('mant')" class="rounded-xl border border-black/10 bg-white px-2 py-1.5 text-[11px] font-medium focus:border-[#DC2626] focus:outline-none">
+                <option value="ALL">1. Todas las Sedes</option>
+                <option value="Casa Matriz Alto Hospicio">Alto Hospicio</option>
+                <option value="Sucursal Arica">Sucursal Arica</option>
+              </select>
+              <select id="mant-f-cat" onchange="syncCascadeSubcats('mant'); applyCascadeFilter('mant')" class="rounded-xl border border-black/10 bg-white px-2 py-1.5 text-[11px] font-medium focus:border-[#DC2626] focus:outline-none">
+                <option value="ALL">2. Categoría</option>
+              </select>
+              <select id="mant-f-subcat" onchange="syncCascadeSubtypes('mant'); applyCascadeFilter('mant')" class="rounded-xl border border-black/10 bg-white px-2 py-1.5 text-[11px] font-medium focus:border-[#DC2626] focus:outline-none">
+                <option value="ALL">3. Subcategoría</option>
+              </select>
+              <select id="mant-f-subtipo" onchange="applyCascadeFilter('mant')" class="rounded-xl border border-black/10 bg-white px-2 py-1.5 text-[11px] font-medium focus:border-[#DC2626] focus:outline-none">
+                <option value="ALL">4. Subtipo</option>
+              </select>
+            </div>
+
+            <input
+              type="text"
+              id="mant-search"
+              oninput="applyCascadeFilter('mant')"
+              placeholder="5. Acotar por código, PPU, marca o modelo..."
+              class="w-full rounded-xl border border-black/10 bg-white px-2.5 py-1.5 text-xs focus:border-[#DC2626] focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold mb-1">Equipo Seleccionado</label>
+            <select id="mant-eq-select" name="equipo_id" required class="w-full rounded-xl border border-black/10 px-3 py-2 text-xs font-medium">
+              {% for e in equipos %}
+                <option
+                  value="{{ e.pk }}"
+                  data-sede="{{ e.sucursal }}"
+                  data-cat="{{ e.categoria }}"
+                  data-subcat="{{ e.subcategoria }}"
+                  data-subtipo="{{ e.subtipo }}"
+                >
+                  {{ e.codigo_interno }}{% if e.ppu %} ({{ e.ppu }}){% endif %} — {{ e.marca }} {{ e.modelo }} ({{ e.horometro_total }} h)
+                </option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="block text-xs font-semibold mb-1">Nueva Lectura (h)</label><input type="number" name="nueva_lectura" min="0" required class="w-full rounded-xl border border-black/10 px-3 py-2 text-xs font-bold" /></div>
+            <div><label class="block text-xs font-semibold mb-1">Horas Mes</label><input type="number" name="horas_mes" min="0" required class="w-full rounded-xl border border-black/10 px-3 py-2 text-xs font-bold" /></div>
+          </div>
+          <button type="submit" {% if not can_update_horometro %}disabled{% endif %} class="w-full py-2.5 rounded-full bg-[#DC2626] hover:bg-[#B91C1C] disabled:opacity-40 text-white text-xs font-bold">Registrar Lectura y Recalcular</button>
+        </form>
+
+        <!-- Extensiones Aditivas Colapsables (No alteran la interfaz principal) -->
+        <div class="mt-4 pt-3 border-t border-black/[0.06] space-y-2">
+          <details class="rounded-2xl bg-[#FAFAFC] border border-black/[0.06] p-3">
+            <summary class="text-xs font-bold text-[#1D1D1F] cursor-pointer select-none">
+              📡 Telemetría GPS Teltonika (AVL ID 247) — Simulador API
+            </summary>
+            <div class="mt-3 space-y-2.5 text-xs">
+              <p class="text-[11px] text-[#6E6E73]">
+                Endpoint activo: <code class="text-[#B91C1C] font-semibold">POST /api/telemetria/teltonika/</code>. Filtra de más a menos para ubicar la máquina:
+              </p>
+
+              <!-- Embudo Jerárquico en Simulador Teltonika -->
+              <div class="p-2.5 rounded-2xl bg-white border border-black/[0.06] space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-[10px] font-bold uppercase text-[#6E6E73]">Acotar Equipo</span>
+                  <div class="flex items-center gap-2">
+                    <span id="tel-match-count" class="text-[10px] font-bold text-[#B91C1C]">{{ equipos|length }} eq.</span>
+                    <button type="button" onclick="resetCascade('tel')" class="text-[10px] font-semibold text-[#6E6E73] hover:text-[#DC2626] underline">Limpiar</button>
+                  </div>
+                </div>
+                <div class="grid grid-cols-2 gap-1.5">
+                  <select id="tel-f-sede" onchange="applyCascadeFilter('tel')" class="rounded-xl border border-black/10 bg-[#F5F5F7] px-2 py-1 text-[11px]">
+                    <option value="ALL">1. Todas las Sedes</option>
+                    <option value="Casa Matriz Alto Hospicio">Alto Hospicio</option>
+                    <option value="Sucursal Arica">Sucursal Arica</option>
+                  </select>
+                  <select id="tel-f-cat" onchange="syncCascadeSubcats('tel'); applyCascadeFilter('tel')" class="rounded-xl border border-black/10 bg-[#F5F5F7] px-2 py-1 text-[11px]">
+                    <option value="ALL">2. Categoría</option>
+                  </select>
+                  <select id="tel-f-subcat" onchange="syncCascadeSubtypes('tel'); applyCascadeFilter('tel')" class="rounded-xl border border-black/10 bg-[#F5F5F7] px-2 py-1 text-[11px]">
+                    <option value="ALL">3. Subcategoría</option>
+                  </select>
+                  <select id="tel-f-subtipo" onchange="applyCascadeFilter('tel')" class="rounded-xl border border-black/10 bg-[#F5F5F7] px-2 py-1 text-[11px]">
+                    <option value="ALL">4. Subtipo</option>
+                  </select>
+                </div>
+                <input
+                  type="text"
+                  id="tel-search"
+                  oninput="applyCascadeFilter('tel')"
+                  placeholder="5. Código, patente (PPU) o modelo..."
+                  class="w-full rounded-xl border border-black/10 bg-[#F5F5F7] px-2.5 py-1.5 text-xs focus:bg-white focus:border-[#DC2626] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label class="block text-[10px] font-bold uppercase text-[#6E6E73] mb-1">Equipo Destino</label>
+                <select
+                  id="tel-eq-select"
+                  onchange="syncTeltonikaHoras()"
+                  class="w-full rounded-xl border border-black/10 bg-white px-2.5 py-1.5 text-xs font-medium"
+                >
+                  {% for e in equipos %}
+                    <option
+                      value="{{ e.codigo_interno }}"
+                      data-horometro="{{ e.horometro_total }}"
+                      data-sede="{{ e.sucursal }}"
+                      data-cat="{{ e.categoria }}"
+                      data-subcat="{{ e.subcategoria }}"
+                      data-subtipo="{{ e.subtipo }}"
+                    >
+                      {{ e.codigo_interno }}{% if e.ppu %} ({{ e.ppu }}){% endif %} — {{ e.marca }} {{ e.modelo }} ({{ e.horometro_total }} h)
+                    </option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold uppercase text-[#6E6E73] mb-1">Horómetro GPS a Transmitir (h)</label>
+                <input type="number" id="tel-horas" min="0" placeholder="Ej. 1250" class="w-full rounded-xl border border-black/10 bg-white px-2.5 py-1.5 text-xs font-bold" />
+              </div>
+              <button type="button" onclick="enviarTramaTeltonika()" {% if not can_update_horometro %}disabled{% endif %} class="w-full py-2 rounded-full bg-[#1D1D1F] hover:bg-black disabled:opacity-40 text-white text-[11px] font-bold">
+                Transmitir Trama Teltonika AVL 247
+              </button>
+              <pre id="tel-output" class="hidden p-2.5 rounded-xl bg-[#1D1D1F] text-emerald-400 text-[10px] overflow-x-auto"></pre>
+              <button type="button" id="tel-reload-btn" onclick="window.location.reload()" class="hidden w-full py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold">
+                ✓ Guardado en BD — Actualizar pantalla para ver cambios
+              </button>
+            </div>
+          </details>
+
+          <details class="rounded-2xl bg-[#FAFAFC] border border-black/[0.06] p-3">
+            <summary class="text-xs font-bold text-[#1D1D1F] cursor-pointer select-none">
+              📥 Carga Masiva Planilla Horómetros (.xlsx / .csv)
+            </summary>
+            <form method="post" action="{% url 'flota:importar_horometros_masivo' %}" enctype="multipart/form-data" class="mt-3 space-y-2.5 text-xs">
+              {% csrf_token %}
+              <p class="text-[11px] text-[#6E6E73]">
+                Para reportes semanales de cliente o contingencia offline (RNF-10). Columnas: <code>codigo_interno</code>, <code>horometro_total</code>, <code>horas_mes</code>.
+              </p>
+              <input type="file" name="archivo_horometros" accept=".csv,.xlsx" required class="w-full rounded-xl border border-black/10 bg-white px-2.5 py-1.5 text-[11px] file:mr-2 file:rounded-full file:border-0 file:bg-red-50 file:px-2.5 file:py-1 file:text-[10px] file:font-bold file:text-[#B91C1C]" />
+              <button type="submit" {% if not can_update_horometro %}disabled{% endif %} class="w-full py-2 rounded-full bg-[#B91C1C] hover:bg-[#991B1B] disabled:opacity-40 text-white text-[11px] font-bold">
+                Procesar Planilla Masiva
+              </button>
+            </form>
+          </details>
+        </div>
+      </div>
+
+      <!-- Panel de Inventario de Repuestos y Alertas de Reposición -->
+      <div class="apple-card p-6 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-bold">Inventario de Repuestos</h2>
+            <p class="text-[11px] text-[#6E6E73]">Stock vinculado al cierre de OT</p>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <a href="{% url 'flota:exportar_compra_repuestos' %}" title="Exportar solicitud de compra para Bodega/Softland" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#F5F5F7] hover:bg-red-50 hover:text-[#B91C1C] border border-black/10 transition">
+              Excel Compra
+            </a>
+            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold {% if bajo_stock_count %}bg-red-100 text-[#B91C1C]{% else %}bg-emerald-100 text-emerald-700{% endif %}">
+              {{ bajo_stock_count }} bajo stock
+            </span>
+          </div>
+        </div>
+        <div class="space-y-2 max-h-80 overflow-y-auto pr-1">
+          {% for r in repuestos %}
+            <div class="p-3 rounded-2xl border {% if r.bajo_stock %}border-red-200 bg-red-50/50{% else %}border-black/[0.06] bg-[#FAFAFC]{% endif %} flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-xs font-bold truncate">{{ r.sku }} · {{ r.nombre }}</p>
+                <p class="text-[11px] text-[#6E6E73] tabular">
+                  Stock: <strong class="{% if r.bajo_stock %}text-[#B91C1C]{% else %}text-[#1D1D1F]{% endif %}">{{ r.stock_actual }}</strong> (Mín. {{ r.stock_minimo }})
+                </p>
+              </div>
+              <form method="post" action="{% url 'flota:reponer_repuesto' r.pk %}">
+                {% csrf_token %}
+                <button type="submit" {% if not can_close_ot %}disabled{% endif %} class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-white border border-black/10 hover:border-[#DC2626] hover:text-[#B91C1C] disabled:opacity-40 shrink-0">+10</button>
+              </form>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <!-- Columna Derecha: Bandeja de Alertas y Cierre de OT (4 Tipos + Mecánico + Repuesto) -->
+    <div class="lg:col-span-2 apple-card p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-bold">Bandeja de Alertas y Órdenes de Trabajo (OT)</h2>
+          <p class="text-xs text-[#6E6E73]">Asigna tipo de mantenimiento, mecánico responsable y repuesto utilizado.</p>
+        </div>
+        <span class="px-3 py-1 rounded-full bg-red-50 text-[#B91C1C] text-xs font-bold">{{ total_alertas }} alertas</span>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+        {% for e in alertas %}
+          {% with sem=e.semaforo %}
+          <div class="rounded-2xl border {% if sem.code == 'critico' %}border-red-200 bg-red-50/35{% else %}border-amber-200 bg-amber-50/35{% endif %} p-4 flex flex-col justify-between gap-3">
+            <div>
+              <div class="flex justify-between items-center gap-2 text-xs font-bold">
+                <a href="{% url 'flota:ficha_qr_sgi' e.codigo_interno %}" target="_blank" class="hover:text-[#B91C1C] underline decoration-black/20">
+                  {{ e.codigo_interno }} · {{ e.marca }} {{ e.modelo }}
+                </a>
+                <span class="shrink-0">{{ sem.emoji }} {{ sem.label }}</span>
+              </div>
+              <p class="text-[11px] text-[#6E6E73] mt-1">{{ sem.motivo }} · {{ e.horas_ciclo }}/{{ e.pauta_horas }} h ({{ e.pct_pauta }}%) · Mes: {{ e.horas_mes_efectivas }} h</p>
+            </div>
+            <form method="post" action="{% url 'flota:cerrar_ot' e.pk %}" class="space-y-2">
+              {% csrf_token %}
+              <div class="grid grid-cols-2 gap-1.5">
+                <select name="tipo_ot" class="rounded-xl border border-black/10 bg-white px-2 py-1.5 text-[11px] font-semibold">
+                  {% for v, lbl in tipos_ot %}<option value="{{ v }}">{{ v }}</option>{% endfor %}
+                </select>
+                <input name="mecanico_responsable" placeholder="Mecánico (ej. Turno A)" value="Mecánico Taller" class="rounded-xl border border-black/10 bg-white px-2 py-1.5 text-[11px]" />
+              </div>
+              <div class="grid grid-cols-3 gap-1.5">
+                <select name="repuesto_id" class="col-span-2 rounded-xl border border-black/10 bg-white px-2 py-1.5 text-[11px]">
+                  <option value="">Sin repuesto</option>
+                  {% for r in repuestos %}<option value="{{ r.pk }}">{{ r.sku }} (Stk: {{ r.stock_actual }})</option>{% endfor %}
+                </select>
+                <input type="number" name="cantidad_repuesto" min="0" value="1" class="rounded-xl border border-black/10 bg-white px-2 py-1.5 text-[11px] font-bold" />
+              </div>
+              <button type="submit" {% if not can_close_ot %}disabled{% endif %} class="w-full py-1.5 rounded-full bg-[#DC2626] hover:bg-[#B91C1C] disabled:opacity-40 text-white text-[11px] font-bold">Cerrar OT y Registrar en Bitácora</button>
+            </form>
+          </div>
+          {% endwith %}
+        {% empty %}<p class="text-xs text-emerald-700">🟢 Toda la flota está al día.</p>{% endfor %}
+      </div>
+
+      <div class="pt-3 border-t border-black/[0.06]">
+        <h3 class="text-xs font-bold mb-2">Últimas Órdenes de Trabajo cerradas</h3>
+        <div class="space-y-1.5">
+          {% for ot in ultimas_ot %}
+            <p class="text-[11px] text-[#424245]">
+              <strong>{{ ot.equipo.codigo_interno }}</strong> · <span class="font-semibold text-[#B91C1C]">{{ ot.tipo }}</span> · Mecánico: {{ ot.mecanico_responsable }}
+              {% if ot.repuesto_utilizado %} · Repuesto: {{ ot.cantidad_repuesto }}x {{ ot.repuesto_utilizado.sku }}{% endif %}
+              · {{ ot.horometro_cierre }} h · {{ ot.cerrada_en|date:"d/m/Y H:i" }}
+            </p>
+          {% empty %}<p class="text-[11px] text-[#6E6E73]">Aún no se han cerrado órdenes de trabajo.</p>{% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+{% endblock %}
+
+{% block extra_js %}
+{{ taxonomy_json|json_script:"mant-taxonomy-data" }}
+<script>
+  const rawMantTax = JSON.parse(document.getElementById('mant-taxonomy-data').textContent);
+  const MANT_TAXONOMY = typeof rawMantTax === 'string' ? JSON.parse(rawMantTax) : rawMantTax;
+
+  function initCascade(prefix) {
+    const catSel = document.getElementById(prefix + '-f-cat');
+    if (!catSel) return;
+    Object.keys(MANT_TAXONOMY).forEach(c => {
+      const o = document.createElement('option');
+      o.value = c;
+      o.textContent = c;
+      catSel.appendChild(o);
+    });
+    syncCascadeSubcats(prefix);
+  }
+
+  function syncCascadeSubcats(prefix) {
+    const cat = document.getElementById(prefix + '-f-cat').value;
+    const scSel = document.getElementById(prefix + '-f-subcat');
+    scSel.innerHTML = '<option value="ALL">3. Subcategoría</option>';
+    (cat === 'ALL' ? Object.keys(MANT_TAXONOMY) : [cat]).forEach(c => {
+      Object.keys(MANT_TAXONOMY[c]).forEach(sc => {
+        const o = document.createElement('option');
+        o.value = sc;
+        o.textContent = sc;
+        scSel.appendChild(o);
+      });
+    });
+    syncCascadeSubtypes(prefix);
+  }
+
+  function syncCascadeSubtypes(prefix) {
+    const cat = document.getElementById(prefix + '-f-cat').value;
+    const sc = document.getElementById(prefix + '-f-subcat').value;
+    const stSel = document.getElementById(prefix + '-f-subtipo');
+    stSel.innerHTML = '<option value="ALL">4. Subtipo</option>';
+    const seen = new Set();
+    (cat === 'ALL' ? Object.keys(MANT_TAXONOMY) : [cat]).forEach(c => {
+      Object.keys(MANT_TAXONOMY[c]).forEach(s => {
+        if (sc === 'ALL' || s === sc) {
+          MANT_TAXONOMY[c][s].forEach(st => {
+            if (!seen.has(st)) {
+              seen.add(st);
+              const o = document.createElement('option');
+              o.value = st;
+              o.textContent = st;
+              stSel.appendChild(o);
+            }
+          });
+        }
+      });
+    });
+  }
+
+  function applyCascadeFilter(prefix) {
+    const sede = document.getElementById(prefix + '-f-sede').value;
+    const cat = document.getElementById(prefix + '-f-cat').value;
+    const subcat = document.getElementById(prefix + '-f-subcat').value;
+    const subtipo = document.getElementById(prefix + '-f-subtipo').value;
+    const q = (document.getElementById(prefix + '-search').value || '').toLowerCase().trim();
+    const sel = document.getElementById(prefix + '-eq-select');
+
+    let firstMatch = -1;
+    let matches = 0;
+
+    for (let i = 0; i < sel.options.length; i++) {
+      const opt = sel.options[i];
+      const matchSede = (sede === 'ALL' || opt.dataset.sede === sede);
+      const matchCat = (cat === 'ALL' || opt.dataset.cat === cat);
+      const matchSubcat = (subcat === 'ALL' || opt.dataset.subcat === subcat);
+      const matchSubtipo = (subtipo === 'ALL' || opt.dataset.subtipo === subtipo);
+      const matchText = (!q || opt.text.toLowerCase().includes(q));
+
+      const visible = matchSede && matchCat && matchSubcat && matchSubtipo && matchText;
+      opt.hidden = !visible;
+      if (visible) {
+        matches++;
+        if (firstMatch === -1) firstMatch = i;
+      }
+    }
+
+    const badge = document.getElementById(prefix + '-match-count');
+    if (badge) badge.textContent = matches + ' eq.';
+
+    if (firstMatch !== -1) {
+      sel.selectedIndex = firstMatch;
+      if (prefix === 'tel') syncTeltonikaHoras();
+    }
+  }
+
+  function resetCascade(prefix) {
+    document.getElementById(prefix + '-f-sede').value = 'ALL';
+    document.getElementById(prefix + '-f-cat').value = 'ALL';
+    syncCascadeSubcats(prefix);
+    document.getElementById(prefix + '-search').value = '';
+    applyCascadeFilter(prefix);
+  }
+
+  function syncTeltonikaHoras() {
+    const sel = document.getElementById('tel-eq-select');
+    const horasInput = document.getElementById('tel-horas');
+    if (!sel || !horasInput || sel.selectedIndex < 0) return;
+    const actual = parseInt(sel.options[sel.selectedIndex].dataset.horometro || '0', 10);
+    horasInput.value = '';
+    horasInput.placeholder = 'Actual: ' + actual + ' h (ingresa > ' + actual + ')';
+  }
+
+  async function enviarTramaTeltonika() {
+    const sel = document.getElementById('tel-eq-select');
+    const codigo = sel ? sel.value.trim() : '';
+    const horas = parseInt(document.getElementById('tel-horas').value, 10);
+    const out = document.getElementById('tel-output');
+    const reloadBtn = document.getElementById('tel-reload-btn');
+    if (!codigo || isNaN(horas)) {
+      alert('Selecciona un equipo válido e ingresa el horómetro reportado por el GPS.');
+      return;
+    }
+    out.classList.remove('hidden');
+    reloadBtn.classList.add('hidden');
+    out.textContent = 'Transmitiendo trama AVL ID 247...';
+    try {
+      const resp = await fetch("{% url 'flota:api_telemetria_teltonika' %}", {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          imei: '352093089412781',
+          codigo_interno: codigo,
+          io: { '1': 1, '247': horas * 3600 }
+        })
+      });
+      const data = await resp.json();
+      out.textContent = JSON.stringify(data, null, 2);
+      if (data.ok) {
+        reloadBtn.classList.remove('hidden');
+      }
+    } catch (err) {
+      out.textContent = 'Error de red: ' + err;
+    }
+  }
+
+  initCascade('mant');
+  initCascade('tel');
+  syncTeltonikaHoras();
+</script>
+{% endblock %}

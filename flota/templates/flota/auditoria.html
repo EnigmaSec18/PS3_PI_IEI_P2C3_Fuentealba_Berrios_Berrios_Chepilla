@@ -1,0 +1,60 @@
+{% extends "flota/base.html" %}
+{% block title %}Auditoría SGI (NoSQL) — Vila's Motor SGI{% endblock %}
+{% block page_title %}Visor de Auditoría SGI (Bitácora Documental NoSQL){% endblock %}
+{% block page_subtitle %}Trazabilidad inmutable en formato JSON/JSONB para normas ISO 9001:2015 e ISO 45001:2018{% endblock %}
+
+{% block content %}
+  <!-- Resumen Superior -->
+  <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+    <div class="apple-card p-5">
+      <p class="text-[11px] font-bold uppercase tracking-wider text-[#6E6E73]">Eventos Registrados (Inmutables)</p>
+      <p class="text-3xl font-extrabold text-[#1D1D1F] mt-1 tabular">{{ total_eventos }}</p>
+      <p class="text-xs text-[#6E6E73] mt-0.5">Almacenados en <code>AuditoriaNoSQL.payload_json</code></p>
+    </div>
+    <div class="apple-card p-5">
+      <p class="text-[11px] font-bold uppercase tracking-wider text-[#B91C1C]">Control de Acceso RBAC</p>
+      <p class="text-lg font-extrabold text-[#1D1D1F] mt-2">{{ active_role }}</p>
+      <p class="text-xs text-[#6E6E73] mt-0.5">Vista exclusiva de solo lectura (Admin TI y Gerencia)</p>
+    </div>
+    <div class="apple-card p-5">
+      <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Cumplimiento Normativo</p>
+      <p class="text-lg font-extrabold text-emerald-700 mt-2">ISO 9001 · ISO 45001</p>
+      <p class="text-xs text-[#6E6E73] mt-0.5">Trazabilidad completa por usuario, rol y marca de tiempo</p>
+    </div>
+  </div>
+
+  <!-- Filtros por Módulo y Listado de Documentos JSON -->
+  <div class="apple-card p-5 space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 class="text-sm font-bold text-[#1D1D1F]">Historial de Eventos SGI (Últimos 100 registros)</h2>
+        <p class="text-xs text-[#6E6E73]">Cada acción en Horómetros, OT, Repuestos, Bajas y Exportaciones genera un documento JSON auditable.</p>
+      </div>
+      <div class="flex flex-wrap gap-1.5">
+        <a href="{% url 'flota:auditoria' %}" class="px-3 py-1 rounded-full text-xs font-semibold {% if modulo_sel == 'ALL' %}bg-[#DC2626] text-white{% else %}bg-[#F5F5F7] text-neutral-600 hover:bg-red-50{% endif %}">Todos</a>
+        {% for m in modulos %}
+          <a href="?modulo={{ m|urlencode }}" class="px-3 py-1 rounded-full text-xs font-semibold {% if modulo_sel == m %}bg-[#DC2626] text-white{% else %}bg-[#F5F5F7] text-neutral-600 hover:bg-red-50{% endif %}">{{ m }}</a>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="space-y-3">
+      {% for reg in registros %}
+        <div class="rounded-2xl border border-black/[0.06] bg-[#FAFAFC] p-4 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-red-50 text-[#B91C1C] border border-red-200">{{ reg.modulo }}</span>
+              <span class="text-xs font-extrabold text-[#1D1D1F]">{{ reg.accion }}</span>
+            </div>
+            <span class="text-[11px] font-medium text-[#6E6E73] tabular">{{ reg.registrado_en|date:"d/m/Y H:i:s" }} · Usuario: <strong>{{ reg.usuario }}</strong> ({{ reg.rol }})</span>
+          </div>
+          <pre class="rounded-xl bg-[#1D1D1F] text-neutral-100 p-3 text-[11px] overflow-x-auto leading-relaxed">{{ reg.payload_pretty }}</pre>
+        </div>
+      {% empty %}
+        <div class="p-8 text-center text-xs text-[#6E6E73] bg-[#FAFAFC] rounded-2xl border border-black/[0.05]">
+          Aún no hay eventos registrados en la bitácora. Prueba exportar un Excel en el Dashboard, actualizar un horómetro o cerrar una OT para ver los documentos JSON en vivo.
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+{% endblock %}

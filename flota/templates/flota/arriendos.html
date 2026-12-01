@@ -1,0 +1,260 @@
+{% extends "flota/base.html" %}
+{% block title %}Gestión de Arriendos y Flota — Vilas Motors SGI{% endblock %}
+{% block page_title %}Gestión de Arriendos y Flota{% endblock %}
+{% block page_subtitle %}Catálogo visual con degradado Apple + carga de fotos por equipo o modelo (máx. 5 MB){% endblock %}
+
+{% block content %}
+  <!-- FORMULARIOS SUPERIORES: ALTA DE MAQUINARIA + CONTRATOS MULTI-EQUIPO -->
+  <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
+    <!-- Alta de Nueva Maquinaria (Horómetro = 0h + Foto opcional) -->
+    <div class="apple-card p-6">
+      <div class="flex items-center justify-between gap-2 mb-4">
+        <div>
+          <h2 class="text-base font-bold">Alta de Nueva Maquinaria</h2>
+          <p class="text-xs text-[#6E6E73]">Ingresa a Bodega/Pañol con Horómetro inicial bloqueado en 0 h.</p>
+        </div>
+        <span class="px-3 py-1 rounded-full bg-red-50 text-[#B91C1C] text-[11px] font-bold">Horómetro = 0 h</span>
+      </div>
+      <form method="post" action="{% url 'flota:alta_equipo' %}" enctype="multipart/form-data" class="space-y-3">
+        {% csrf_token %}
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div><label class="block text-xs font-semibold mb-1">Código Interno *</label><input name="codigo_interno" required placeholder="Ej. VM-395" class="w-full rounded-xl border border-black/10 px-3 py-2 text-xs" /></div>
+          <div><label class="block text-xs font-semibold mb-1">Horómetro Inicial</label><input type="number" value="0" readonly class="w-full rounded-xl border border-black/10 bg-[#F5F5F7] text-neutral-500 font-bold px-3 py-2 text-xs cursor-not-allowed" /></div>
+          <div><label class="block text-xs font-semibold mb-1">Marca *</label><input name="marca" required placeholder="KOMATSU / JCB" class="w-full rounded-xl border border-black/10 px-3 py-2 text-xs" /></div>
+          <div><label class="block text-xs font-semibold mb-1">Modelo *</label><input name="modelo" required placeholder="FD30T-17" class="w-full rounded-xl border border-black/10 px-3 py-2 text-xs" /></div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div><label class="block text-xs font-semibold mb-1">Categoría *</label><select id="nm-cat" name="categoria" required onchange="syncNmSub()" class="w-full rounded-xl border border-black/10 px-2.5 py-2 text-xs"></select></div>
+          <div><label class="block text-xs font-semibold mb-1">Subcategoría *</label><select id="nm-sub" name="subcategoria" required onchange="syncNmType()" class="w-full rounded-xl border border-black/10 px-2.5 py-2 text-xs"></select></div>
+          <div><label class="block text-xs font-semibold mb-1">Subtipo *</label><select id="nm-type" name="subtipo" required class="w-full rounded-xl border border-black/10 px-2.5 py-2 text-xs"></select></div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div><label class="block text-xs font-semibold mb-1">Pauta *</label><select name="pauta_horas" class="w-full rounded-xl border border-black/10 px-2.5 py-2 text-xs"><option value="250">Cada 250 h</option><option value="500">Cada 500 h</option><option value="1000">Cada 1.000 h</option><option value="2000">Cada 2.000 h</option></select></div>
+          <div><label class="block text-xs font-semibold mb-1">Sucursal *</label><select name="sucursal" class="w-full rounded-xl border border-black/10 px-2.5 py-2 text-xs"><option value="Casa Matriz Alto Hospicio">Casa Matriz Alto Hospicio</option><option value="Sucursal Arica">Sucursal Arica</option></select></div>
+          <div><label class="block text-xs font-semibold mb-1">Cuadrilla *</label><select name="cuadrilla" class="w-full rounded-xl border border-black/10 px-2.5 py-2 text-xs"><option value="Cuadrilla Taller">Cuadrilla Taller</option><option value="Cuadrilla Norte">Cuadrilla Norte</option><option value="Cuadrilla Faena Alta">Cuadrilla Faena Alta</option><option value="Cuadrilla Puerto">Cuadrilla Puerto</option></select></div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">Fotografía Real (Opcional · JPG/PNG/WEBP ≤ 5 MB)</label>
+          <input type="file" name="imagen" accept=".jpg,.jpeg,.png,.webp" class="w-full rounded-xl border border-black/10 bg-[#F5F5F7] px-3 py-1.5 text-xs file:mr-3 file:rounded-full file:border-0 file:bg-red-50 file:px-3 file:py-1 file:text-xs file:font-bold file:text-[#B91C1C]" />
+        </div>
+        <button type="submit" {% if not can_create_machine %}disabled{% endif %} class="w-full py-2.5 rounded-full bg-[#DC2626] hover:bg-[#B91C1C] disabled:opacity-40 text-white text-xs font-bold transition">Registrar Equipo en Bodega (0 h)</button>
+      </form>
+    </div>
+
+    <!-- Contratos Multi-Equipo -->
+    <div class="apple-card p-6">
+      <div class="flex items-center justify-between gap-2 mb-4">
+        <div>
+          <h2 class="text-base font-bold">Clientes y Contratos Multi-Equipo</h2>
+          <p class="text-xs text-[#6E6E73]">El tope de 170 h/mes inicia estrictamente en la fecha estipulada.</p>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <a href="{% url 'flota:exportar_excesos_arriendo' %}" title="Exportar liquidación comercial de sobreuso > 170 h" class="px-3 py-1 rounded-full text-[11px] font-bold bg-[#F5F5F7] hover:bg-red-50 text-[#1D1D1F] border border-black/10">Excesos &gt;170h</a>
+          <button type="button" id="btn-nc" onclick="toggleNC()" class="px-3 py-1 rounded-full text-[11px] font-bold bg-red-50 text-[#B91C1C] border border-red-200">+ Nuevo Cliente</button>
+        </div>
+      </div>
+      <form method="post" action="{% url 'flota:crear_contrato' %}" class="space-y-3">
+        {% csrf_token %}
+        <input type="hidden" id="crear-nc-flag" name="crear_nuevo_cliente" value="0" />
+        <div id="box-old-c">
+          <label class="block text-xs font-semibold mb-1">Cliente Existente</label>
+          <select name="cliente_id" class="w-full rounded-xl border border-black/10 px-3 py-2 text-xs">
+            {% for c in clientes %}<option value="{{ c.pk }}">{{ c.razon_social }} ({{ c.rut }})</option>{% endfor %}
+          </select>
+        </div>
+        <div id="box-new-c" class="hidden p-3 rounded-2xl bg-red-50/70 border border-red-200">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <input name="nc_razon" placeholder="Razón Social Nuevo Cliente" class="rounded-xl border border-red-200 bg-white px-3 py-2 text-xs" />
+            <input name="nc_rut" placeholder="RUT (Ej. 76.543.210-K)" class="rounded-xl border border-red-200 bg-white px-3 py-2 text-xs" />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div><label class="block text-xs font-semibold mb-1">Fecha Inicio *</label><input type="date" name="fecha_inicio" value="{{ today_iso }}" required class="w-full rounded-xl border border-black/10 px-2.5 py-2 text-xs" /></div>
+          <div><label class="block text-xs font-semibold mb-1">Faena GPS *</label><select name="faena" class="w-full rounded-xl border border-black/10 px-2.5 py-2 text-xs">{% for s in sites %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</select></div>
+          <div><label class="block text-xs font-semibold mb-1">Turno *</label><select name="turno" class="w-full rounded-xl border border-black/10 px-2.5 py-2 text-xs"><option value="Día">Día</option><option value="Noche">Noche</option><option value="24x7">24x7</option></select></div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">Asociar Máquinas Disponibles en Bodega</label>
+          <div class="max-h-40 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 p-2 rounded-2xl bg-[#F5F5F7] border border-black/[0.06]">
+            {% for d in disponibles %}
+              <label class="flex items-center gap-2 p-2 rounded-xl bg-white border border-black/[0.06] text-xs cursor-pointer">
+                <input type="checkbox" name="equipos_ids" value="{{ d.pk }}" class="accent-[#DC2626]" />
+                <span class="truncate"><strong>{{ d.codigo_interno }}</strong> · {{ d.marca }} {{ d.modelo }}</span>
+              </label>
+            {% empty %}<p class="text-xs text-neutral-500 p-2">Sin stock libre en bodega.</p>{% endfor %}
+          </div>
+        </div>
+        <button type="submit" {% if not can_manage_contracts %}disabled{% endif %} class="w-full py-2.5 rounded-full bg-[#B91C1C] hover:bg-[#991B1B] disabled:opacity-40 text-white text-xs font-bold transition">Activar Contrato de Arriendo</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- CATÁLOGO VISUAL CON TARJETAS DEGRADADAS (BLANCO A NEGRO) -->
+  <div class="apple-card p-5 space-y-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h3 class="text-base font-bold">Catálogo Visual de Maquinaria ({{ page_obj.paginator.count }} equipos)</h3>
+        <p class="text-xs text-[#6E6E73]">Haz clic en <strong>📷 Foto</strong> en cualquier tarjeta para cargar una imagen propia o aplicarla a todo el modelo.</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="inline-flex bg-[#F5F5F7] p-1 rounded-full border border-black/[0.06] text-xs">
+          <a href="?disp=ALL&q={{ q|urlencode }}" class="px-3 py-1 rounded-full font-semibold {% if filtro_disp == 'ALL' %}bg-[#DC2626] text-white{% else %}text-neutral-600{% endif %}">Todos</a>
+          <a href="?disp=bodega&q={{ q|urlencode }}" class="px-3 py-1 rounded-full font-semibold {% if filtro_disp == 'bodega' %}bg-[#DC2626] text-white{% else %}text-neutral-600{% endif %}">En Bodega</a>
+          <a href="?disp=arrendado&q={{ q|urlencode }}" class="px-3 py-1 rounded-full font-semibold {% if filtro_disp == 'arrendado' %}bg-[#DC2626] text-white{% else %}text-neutral-600{% endif %}">Arrendados</a>
+        </div>
+        <form method="get" class="flex gap-1.5">
+          <input type="hidden" name="disp" value="{{ filtro_disp }}" />
+          <input name="q" value="{{ q }}" placeholder="Buscar código, marca, modelo..." class="w-48 sm:w-60 rounded-full border border-black/10 bg-[#F5F5F7] px-4 py-1.5 text-xs focus:bg-white focus:border-[#DC2626] focus:outline-none" />
+          <button type="submit" class="px-4 py-1.5 rounded-full bg-[#DC2626] text-white text-xs font-bold">Buscar</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+      {% for e in page_obj %}
+        {% with sem=e.semaforo %}
+        <div class="group relative h-72 rounded-3xl overflow-hidden border border-black/[0.08] bg-white shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col justify-between">
+          <img src="{{ e.card_image_url }}" alt="{{ e.marca }} {{ e.modelo }}" loading="lazy" class="absolute inset-0 w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500" />
+          <div class="absolute inset-0" style="background: linear-gradient(to bottom, rgba(255,255,255,0.04) 0%, rgba(255,255,255,0.00) 28%, rgba(15,15,18,0.48) 58%, rgba(0,0,0,0.92) 86%, rgba(0,0,0,0.98) 100%);"></div>
+
+          <!-- Barra Superior Flotante (Semáforo + QR SGI + Botón Foto) -->
+          <div class="relative z-10 p-3.5 flex items-center justify-between gap-2">
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-bold backdrop-blur-md shadow-sm border {% if sem.code == 'critico' %}bg-red-600/90 text-white border-red-400/50{% elif sem.code == 'alerta' %}bg-amber-500/90 text-white border-amber-300/50{% else %}bg-emerald-600/90 text-white border-emerald-400/50{% endif %}">
+              {{ sem.emoji }} {{ sem.label }}
+            </span>
+
+            <div class="flex items-center gap-1.5">
+              <a href="{% url 'flota:ficha_qr_sgi' e.codigo_interno %}" target="_blank" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-white/85 hover:bg-white text-[#1D1D1F] backdrop-blur-md shadow-sm border border-black/10 transition">
+                QR SGI
+              </a>
+              {% if can_create_machine %}
+                <button
+                  type="button"
+                  data-upload-url="{% url 'flota:subir_foto_equipo' e.pk %}"
+                  data-eq-title="{{ e.codigo_interno }} · {{ e.marca }} {{ e.modelo }}"
+                  data-eq-model="{{ e.marca }} {{ e.modelo }}"
+                  onclick="openPhotoModal(this)"
+                  class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-white/85 hover:bg-white text-[#1D1D1F] backdrop-blur-md shadow-sm border border-black/10 transition"
+                >
+                  📷 Foto
+                </button>
+              {% endif %}
+            </div>
+          </div>
+
+          <div class="relative z-10 p-4 text-white space-y-1.5">
+            <div class="flex items-baseline justify-between gap-2">
+              <h4 class="text-base font-extrabold tracking-tight truncate">{{ e.codigo_interno }} · {{ e.marca }} {{ e.modelo }}</h4>
+              <span class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/15 text-neutral-100 shrink-0">{{ e.sucursal|cut:"Casa Matriz " }}</span>
+            </div>
+            <p class="text-xs text-neutral-200 line-clamp-2 leading-snug">
+              {{ e.subcategoria }} ({{ e.subtipo }}) · {% if e.arrendado %}Arrendado a <strong>{{ e.cliente.razon_social }}</strong> en {{ e.faena }}{% else %}Disponible en <strong>Bodega / Pañol</strong> listo para contrato{% endif %}.
+            </p>
+            <div class="pt-1.5 flex items-center justify-between text-[11px] text-neutral-300 border-t border-white/15 tabular">
+              <span>⏱️ <strong class="text-white">{{ e.horometro_total }} h</strong> · Pauta {{ e.pct_pauta }}%</span>
+              <span class="{% if e.horas_mes_efectivas > 170 %}text-red-300 font-bold{% endif %}">Mes: {{ e.horas_mes_efectivas }} / 170 h</span>
+            </div>
+          </div>
+        </div>
+        {% endwith %}
+      {% empty %}
+        <p class="col-span-full text-center text-xs text-[#6E6E73] py-8">No se encontraron maquinarias con ese filtro.</p>
+      {% endfor %}
+    </div>
+
+    <div class="flex items-center justify-between pt-2 text-xs">
+      <span class="text-[#6E6E73]">Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+      <div class="flex gap-2">
+        {% if page_obj.has_previous %}<a href="?disp={{ filtro_disp }}&q={{ q|urlencode }}&page={{ page_obj.previous_page_number }}" class="px-3.5 py-1.5 rounded-full bg-[#F5F5F7] hover:bg-red-50 font-semibold">Anterior</a>{% endif %}
+        {% if page_obj.has_next %}<a href="?disp={{ filtro_disp }}&q={{ q|urlencode }}&page={{ page_obj.next_page_number }}" class="px-3.5 py-1.5 rounded-full bg-[#DC2626] text-white font-semibold">Siguiente</a>{% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL ESTILO APPLE PARA SUBIR FOTOGRAFÍA POR EQUIPO O POR MODELO -->
+  <div id="photo-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+    <div class="w-full max-w-md rounded-3xl bg-white shadow-2xl border border-black/10 overflow-hidden">
+      <div class="px-6 py-4 border-b border-black/[0.06] flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-bold text-[#1D1D1F]">Actualizar Fotografía de Maquinaria</h3>
+          <p id="pm-subtitle" class="text-xs text-[#6E6E73]"></p>
+        </div>
+        <button type="button" onclick="closePhotoModal()" class="p-1.5 rounded-full hover:bg-neutral-100 text-neutral-500">✕</button>
+      </div>
+      <form id="photo-upload-form" method="post" enctype="multipart/form-data" class="p-6 space-y-4">
+        {% csrf_token %}
+        <div id="pm-preview-box" class="hidden relative h-44 rounded-2xl overflow-hidden border border-black/10">
+          <img id="pm-preview-img" alt="Vista previa" class="w-full h-full object-cover" />
+          <div class="absolute inset-0" style="background: linear-gradient(to bottom, rgba(255,255,255,0) 35%, rgba(0,0,0,0.88) 100%);"></div>
+          <p id="pm-preview-label" class="absolute bottom-3 left-3 right-3 text-xs font-bold text-white truncate"></p>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1.5">Seleccionar imagen (JPG, PNG o WEBP · Máx. 5 MB)</label>
+          <input id="pm-file-input" type="file" name="imagen" accept=".jpg,.jpeg,.png,.webp" required onchange="previewModalPhoto(event)" class="w-full rounded-xl border border-black/10 bg-[#F5F5F7] px-3 py-2 text-xs file:mr-3 file:rounded-full file:border-0 file:bg-[#DC2626] file:px-3 file:py-1 file:text-xs file:font-bold file:text-white" />
+        </div>
+        <label class="flex items-start gap-2.5 p-3 rounded-2xl bg-red-50/70 border border-red-200 cursor-pointer text-xs">
+          <input type="checkbox" name="aplicar_a_modelo" value="1" checked class="accent-[#DC2626] mt-0.5" />
+          <span>
+            <strong class="block text-[#B91C1C]">Aplicar a todos los equipos del mismo modelo</strong>
+            <span id="pm-model-hint" class="text-[11px] text-[#6E6E73]"></span>
+          </span>
+        </label>
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" onclick="closePhotoModal()" class="px-4 py-2 rounded-full bg-[#F5F5F7] text-xs font-semibold text-neutral-700">Cancelar</button>
+          <button type="submit" class="px-5 py-2 rounded-full bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-bold">Guardar Fotografía</button>
+        </div>
+      </form>
+    </div>
+  </div>
+{% endblock %}
+
+{% block extra_js %}{{ taxonomy_json|json_script:"arriendos-taxonomy-data" }}
+<script>
+  const rawTax = JSON.parse(document.getElementById('arriendos-taxonomy-data').textContent);
+  const TAX = typeof rawTax === 'string' ? JSON.parse(rawTax) : rawTax;
+  const cSel = document.getElementById('nm-cat');
+  Object.keys(TAX).forEach(c => { const o = document.createElement('option'); o.value=c; o.textContent=c; cSel.appendChild(o); });
+  function syncNmSub() {
+    const s = document.getElementById('nm-sub'); s.innerHTML = '';
+    Object.keys(TAX[cSel.value]).forEach(sc => { const o = document.createElement('option'); o.value=sc; o.textContent=sc; s.appendChild(o); });
+    syncNmType();
+  }
+  function syncNmType() {
+    const t = document.getElementById('nm-type'); t.innerHTML = '';
+    TAX[cSel.value][document.getElementById('nm-sub').value].forEach(st => { const o = document.createElement('option'); o.value=st; o.textContent=st; t.appendChild(o); });
+  }
+  function toggleNC() {
+    const fl = document.getElementById('crear-nc-flag');
+    const isNew = fl.value === '0';
+    fl.value = isNew ? '1' : '0';
+    document.getElementById('box-new-c').classList.toggle('hidden', !isNew);
+    document.getElementById('box-old-c').classList.toggle('hidden', isNew);
+    document.getElementById('btn-nc').textContent = isNew ? 'Usar Existente' : '+ Nuevo Cliente';
+  }
+  function openPhotoModal(btn) {
+    document.getElementById('photo-upload-form').action = btn.dataset.uploadUrl;
+    document.getElementById('pm-subtitle').textContent = btn.dataset.eqTitle;
+    document.getElementById('pm-preview-label').textContent = btn.dataset.eqTitle;
+    document.getElementById('pm-model-hint').textContent = 'Actualiza automáticamente todas las tarjetas de ' + btn.dataset.eqModel + '.';
+    document.getElementById('pm-file-input').value = '';
+    document.getElementById('pm-preview-box').classList.add('hidden');
+    const m = document.getElementById('photo-modal');
+    m.classList.remove('hidden'); m.classList.add('flex');
+  }
+  function closePhotoModal() {
+    const m = document.getElementById('photo-modal');
+    m.classList.add('hidden'); m.classList.remove('flex');
+  }
+  function previewModalPhoto(ev) {
+    const f = ev.target.files && ev.target.files[0];
+    if (!f) return;
+    const r = new FileReader();
+    r.onload = e => {
+      document.getElementById('pm-preview-img').src = e.target.result;
+      document.getElementById('pm-preview-box').classList.remove('hidden');
+    };
+    r.readAsDataURL(f);
+  }
+  syncNmSub();
+</script>
+{% endblock %}
